@@ -1,0 +1,49 @@
+services:
+  postgres-library:
+    image: postgres:16-alpine
+    container_name: campus-postgres-library
+    environment:
+      POSTGRES_USER: library_user
+      POSTGRES_PASSWORD: library_password
+      POSTGRES_DB: library_db
+    ports:
+      - "127.0.0.1:5439:5432"
+    volumes:
+      - postgres_library_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U library_user -d library_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - campus-network
+
+  library-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: campus-library-service
+    restart: on-failure
+    depends_on:
+      postgres-library:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8009:8009"
+    environment:
+      PORT: 8009
+      DATABASE_URL: postgresql://library_user:library_password@postgres-library:5432/library_db?schema=public
+      EUREKA_ENABLED: "true"
+      EUREKA_SERVER_URL: http://campus-eureka-server:8761/eureka/apps/
+      EUREKA_INSTANCE_HOSTNAME: library-service
+      STUDENT_SERVICE_URL: http://student-service:8002
+      RABBITMQ_URL: amqp://guest:guest@campus-rabbitmq:5672
+    networks:
+      - campus-network
+
+volumes:
+  postgres_library_data:
+
+networks:
+  campus-network:
+    external: true
+    name: campusconnect-infra_default
