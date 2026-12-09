@@ -1,42 +1,60 @@
 import { Eureka } from 'eureka-js-client';
 
 export function registerWithEureka(port: number) {
-  const eurekaHost = process.env.EUREKA_HOST || 'campus-eureka-server';
-  const eurekaPort = Number(process.env.EUREKA_PORT || 8761);
-  const hostName = process.env.HOSTNAME || 'library-service';
+  if (process.env.EUREKA_ENABLED === 'false') {
+    console.log('Eureka registration disabled (EUREKA_ENABLED=false)');
+    return;
+  }
+
+  const hostName =
+    process.env.EUREKA_INSTANCE_HOSTNAME ||
+    process.env.RENDER_EXTERNAL_HOSTNAME ||
+    'campusconnect-library-service.onrender.com';
+
+  const isHttps = hostName.includes('onrender.com');
+  const serviceUrl =
+    process.env.EUREKA_SERVER_URL ||
+    'https://campusconnect-eureka-server.onrender.com/eureka/apps/';
 
   const client = new Eureka({
     instance: {
       app: 'LIBRARY-SERVICE',
-      instanceId: `${hostName}:library-service:${port}`,
-      hostName: 'library-service',
-      ipAddr: 'library-service',
+      hostName,
+      ipAddr: '127.0.0.1',
+      statusPageUrl: isHttps
+        ? `https://${hostName}/api/library/health`
+        : `http://${hostName}:${port}/api/library/health`,
+      healthCheckUrl: isHttps
+        ? `https://${hostName}/api/library/health`
+        : `http://${hostName}:${port}/api/library/health`,
       port: {
-        $: port,
-        '@enabled': true,
+        $: isHttps ? 443 : port,
+        '@enabled': !isHttps,
       },
-      vipAddress: 'library-service',
-      statusPageUrl: `http://library-service:${port}/api/library/health`,
-      healthCheckUrl: `http://library-service:${port}/api/library/health`,
+      securePort: {
+        $: 443,
+        '@enabled': isHttps,
+      },
+      vipAddress: 'LIBRARY-SERVICE',
       dataCenterInfo: {
         '@class': 'com.netflix.appinfo.InstanceInfo$DefaultDataCenterInfo',
         name: 'MyOwn',
       },
     },
     eureka: {
-      host: eurekaHost,
-      port: eurekaPort,
-      servicePath: '/eureka/apps/',
-      maxRetries: 15,
-      requestRetryDelay: 3000,
+      serviceUrls: {
+        default: [serviceUrl.endsWith('/') ? serviceUrl : `${serviceUrl}/`],
+      },
+      registerWithEureka: true,
+      fetchRegistry: false,
     },
   });
 
-  client.start((error) => {
-    if (error) {
-      console.error('Eureka registration error:', error.message);
+  client.start((err) => {
+    if (err) {
+      console.warn('Eureka registration warning:', err.message);
     } else {
-      console.log('LIBRARY-SERVICE successfully registered with Eureka');
+      console.log(`LIBRARY-SERVICE registered with Eureka at ${serviceUrl}`);
     }
   });
 }
