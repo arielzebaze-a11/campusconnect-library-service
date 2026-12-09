@@ -1,0 +1,79 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ResourceCategory {
+  BOOK
+  COURSE_HANDOUT
+  THESIS
+}
+
+enum ResourceType {
+  PHYSICAL
+  DIGITAL
+}
+
+enum CopyState {
+  AVAILABLE
+  RESERVED
+  BORROWED
+  OVERDUE
+  RETURNED
+}
+
+enum LoanStatus {
+  RESERVED
+  ACTIVE
+  OVERDUE
+  CLOSED
+}
+
+model ResourceItem {
+  id              Int              @id @default(autoincrement())
+  isbnOrCode      String           @unique
+  title           String
+  author          String
+  category        ResourceCategory @default(BOOK)
+  resourceType    ResourceType     @default(PHYSICAL)
+  digitalUrl      String?
+  totalCopies     Int              @default(1)
+  availableCopies Int              @default(1)
+  createdAt       DateTime         @default(now())
+  copies          BookCopy[]
+}
+
+model BookCopy {
+  id         Int          @id @default(autoincrement())
+  resourceId Int
+  barcode    String       @unique
+  state      CopyState    @default(AVAILABLE)
+  resource   ResourceItem @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  loans      Loan[]
+}
+
+model Loan {
+  id               Int        @id @default(autoincrement())
+  copyId           Int
+  userId           String
+  studentMatricule String?
+  userRole         String
+  borrowedAt       DateTime   @default(now())
+  dueDate          DateTime
+  returnedAt       DateTime?
+  fineAmount       Float      @default(0.0)
+  status           LoanStatus @default(ACTIVE)
+  copy             BookCopy   @relation(fields: [copyId], references: [id])
+}
+
+model ClearanceRecord {
+  studentMatricule String   @id
+  isCleared        Boolean  @default(true)
+  blockingReason   String?
+  updatedAt        DateTime @updatedAt
+}
