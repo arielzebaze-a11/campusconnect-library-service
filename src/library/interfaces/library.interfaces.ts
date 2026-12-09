@@ -16,7 +16,11 @@ export interface ICatalogReader {
 export interface ILoanManager {
   borrowResource(dto: any): Promise<any>;
   returnLoan(loanId: number): Promise<any>;
+  renewLoan(loanId: number): Promise<any>;
+  getAllLoans(): Promise<any[]>;
+  getUserLoans(userId: string): Promise<any[]>;
   checkClearance(studentMatricule: string): Promise<any>;
+  clearStudentRecord(studentMatricule: string): Promise<any>;
 }
 
 export interface ILibraryRepository {
@@ -26,6 +30,9 @@ export interface ILibraryRepository {
   countActiveLoansByUser(userId: string): Promise<number>;
   createLoanTransaction(copyId: number, resourceId: number, loanData: any): Promise<any>;
   findLoanById(loanId: number): Promise<any>;
+  findAllLoans(): Promise<any[]>;
+  findLoansByUser(userId: string): Promise<any[]>;
+  updateLoanDueDate(loanId: number, newDueDate: Date): Promise<any>;
   completeReturnTransaction(loanId: number, copyId: number, resourceId: number, fineAmount: number): Promise<any>;
   updateCopyState(copyId: number, state: CopyState): Promise<any>;
   findOverdueActiveLoans(now: Date): Promise<any[]>;

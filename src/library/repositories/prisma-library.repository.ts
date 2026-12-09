@@ -12,9 +12,9 @@ export class PrismaLibraryRepository implements ILibraryRepository {
       where: query
         ? {
             OR: [
-              { title: { contains: query } },
-              { author: { contains: query } },
-              { isbnOrCode: { contains: query } },
+              { title: { contains: query, mode: 'insensitive' } },
+              { author: { contains: query, mode: 'insensitive' } },
+              { isbnOrCode: { contains: query, mode: 'insensitive' } },
             ],
           }
         : undefined,
@@ -90,6 +90,29 @@ export class PrismaLibraryRepository implements ILibraryRepository {
   async findLoanById(loanId: number) {
     return this.prisma.loan.findUnique({
       where: { id: loanId },
+      include: { copy: { include: { resource: true } } },
+    });
+  }
+
+  async findAllLoans() {
+    return this.prisma.loan.findMany({
+      include: { copy: { include: { resource: true } } },
+      orderBy: { borrowedAt: 'desc' },
+    });
+  }
+
+  async findLoansByUser(userId: string) {
+    return this.prisma.loan.findMany({
+      where: { userId },
+      include: { copy: { include: { resource: true } } },
+      orderBy: { borrowedAt: 'desc' },
+    });
+  }
+
+  async updateLoanDueDate(loanId: number, newDueDate: Date) {
+    return this.prisma.loan.update({
+      where: { id: loanId },
+      data: { dueDate: newDueDate },
       include: { copy: { include: { resource: true } } },
     });
   }

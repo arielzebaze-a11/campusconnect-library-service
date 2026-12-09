@@ -45,6 +45,14 @@ export class LibraryService implements ICatalogReader, ILoanManager {
     return this.repo.createResourceWithCopies(dto);
   }
 
+  async getAllLoans() {
+    return this.repo.findAllLoans();
+  }
+
+  async getUserLoans(userId: string) {
+    return this.repo.findLoansByUser(userId);
+  }
+
   async borrowResource(dto: CreateLoanDto) {
     const role = dto.userRole.toUpperCase();
 
@@ -52,19 +60,18 @@ export class LibraryService implements ICatalogReader, ILoanManager {
       const clearance = await this.repo.getClearance(dto.studentMatricule);
       if (clearance && !clearance.isCleared) {
         throw new ForbiddenException(
-          `Clearance blocked for student ${dto.studentMatricule}: ${clearance.blockingReason}`,
+          `Quitus bloqué pour ${dto.studentMatricule} : ${clearance.blockingReason}`,
         );
       }
 
-      // Optional synchronous verification with Student Service
       try {
         const studentUrl = process.env.STUDENT_SERVICE_URL || 'http://student-service:8002';
-        await axios.get(`${studentUrl}/api/students/matricule/${dto.studentMatricule}`, {
+        await axios.get(`${studentUrl}/students/matricule/${dto.studentMatricule}`, {
           timeout: 2500,
         });
       } catch (err) {
         if (err.response?.status === 404) {
-          throw new NotFoundException(`Student ${dto.studentMatricule} not found`);
+          throw new NotFoundException(`Étudiant ${dto.studentMatricule} introuvable.`);
         }
       }
     }
@@ -73,13 +80,13 @@ export class LibraryService implements ICatalogReader, ILoanManager {
     const activeLoans = await this.repo.countActiveLoansByUser(dto.userId);
     if (activeLoans >= policy.getMaxConcurrentLoans()) {
       throw new BadRequestException(
-        `Maximum concurrent loans (${policy.getMaxConcurrentLoans()}) reached for role ${role}`,
+        `Quota atteint : maximum ${policy.getMaxConcurrentLoans()} emprunt(s) simultané(s) pour le rôle ${role}.`,
       );
     }
 
     const availableCopy = await this.repo.findAvailableCopy(dto.resourceId);
     if (!availableCopy) {
-      throw new BadRequestException('No physical copies currently available for this resource');
+      throw new BadRequestException('Aucun exemplaire physique disponible actuellement.');
     }
 
     CopyStateMachine.assertTransition(availableCopy.state, CopyState.BORROWED);
@@ -95,13 +102,30 @@ export class LibraryService implements ICatalogReader, ILoanManager {
     });
   }
 
+  async renewLoan(loanId: number) {
+    const loan = await this.repo.findLoanById(loanId);
+    if (!loan) {
+      throw new NotFoundException(`Emprunt #${loanId} introuvable.`);
+    }
+    if (loan.status !== LoanStatus.ACTIVE) {
+      throw new BadRequestException(`Seul un emprunt actif (non en retard) peut être prolongé.`);
+    }
+    if (new Date() > new Date(loan.dueDate)) {
+      throw new BadRequestException(`Impossible de prolonger un prêt déjà expiré.`);
+    }
+
+    const extendedDate = new Date(loan.dueDate);
+    extendedDate.setDate(extendedDate.getDate() + 7);
+    return this.repo.updateLoanDueDate(loan.id, extendedDate);
+  }
+
   async returnLoan(loanId: number) {
     const loan = await this.repo.findLoanById(loanId);
     if (!loan) {
-      throw new NotFoundException(`Loan #${loanId} not found`);
+      throw new NotFoundException(`Emprunt #${loanId} introuvable.`);
     }
     if (loan.status === LoanStatus.CLOSED) {
-      throw new BadRequestException(`Loan #${loanId} is already closed`);
+      throw new BadRequestException(`Emprunt #${loanId} déjà clôturé.`);
     }
 
     CopyStateMachine.assertTransition(loan.copy.state, CopyState.RETURNED);
@@ -121,7 +145,7 @@ export class LibraryService implements ICatalogReader, ILoanManager {
         await this.repo.upsertClearance(
           loan.studentMatricule,
           false,
-          `Unpaid library late fine: ${fineAmount} FCFA`,
+          `Pénalité de retard impayée : ${fineAmount} FCFA`,
         );
       } else {
         await this.repo.upsertClearance(loan.studentMatricule, true);
@@ -144,6 +168,10 @@ export class LibraryService implements ICatalogReader, ILoanManager {
       };
     }
     return record;
+  }
+
+  async clearStudentRecord(studentMatricule: string) {
+    return this.repo.upsertClearance(studentMatricule, true);
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)

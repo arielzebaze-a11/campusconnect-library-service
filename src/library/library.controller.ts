@@ -30,9 +30,24 @@ export class LibraryController {
     return this.libraryService.addResource(dto);
   }
 
+  @Get('loans')
+  getAllLoans() {
+    return this.libraryService.getAllLoans();
+  }
+
+  @Get('loans/user/:userId')
+  getUserLoans(@Param('userId') userId: string) {
+    return this.libraryService.getUserLoans(userId);
+  }
+
   @Post('loans')
   createLoan(@Body() dto: CreateLoanDto) {
     return this.libraryService.borrowResource(dto);
+  }
+
+  @Patch('loans/:id/renew')
+  renewLoan(@Param('id', ParseIntPipe) id: number) {
+    return this.libraryService.renewLoan(id);
   }
 
   @Patch('loans/:id/return')
@@ -43,5 +58,10 @@ export class LibraryController {
   @Get('clearance/:matricule')
   getClearance(@Param('matricule') matricule: string) {
     return this.libraryService.checkClearance(matricule);
+  }
+
+  @Patch('clearance/:matricule/clear')
+  clearStudent(@Param('matricule') matricule: string) {
+    return this.libraryService.clearStudentRecord(matricule);
   }
 }
